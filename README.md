@@ -5,7 +5,7 @@ STEM2Connect AI Hackathon 2026, Healthcare track. Live app: https://vpgkotaro-jp
 
 ## The problem
 
-After the 2024 Noto Peninsula earthquake, a medical team found that 31 of about 300 people at one shelter would run out of oral medicine within 7 days, and nobody knew who until they asked each person (J Nippon Med Sch medical association journal 2024;20(3):156). People who take daily medicine usually do not know their own run-out date, and in a disaster nobody else does either.
+After the 2024 Noto Peninsula earthquake, medical teams at two shelters with about 300 evacuees had to survey people with a form made on the spot to learn that 31 of them would run out of oral medicine within 7 days (Nakae R., Journal of the Medical Association of Nippon Medical School 2024;20(3):156-159). People who take daily medicine usually do not know their own run-out date, and in a disaster nobody else does either.
 
 ## What it does
 
