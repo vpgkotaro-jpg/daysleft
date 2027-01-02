@@ -3,6 +3,7 @@ import { todayISO, daysBetween, sortMeds, headline, takeToday } from './daysleft
 import { cardText, buildQr } from './emergency.js';
 import { toCanvas, recognize } from './ocr.js';
 import * as store from './storage.js';
+import { planGrouped, planSeparate, defaultRefillEvery, pharmacyMessage, tripsICS, validDate, weekday } from './trips.js';
 
 const $ = id => document.getElementById(id);
 let data = store.load();
@@ -13,7 +14,7 @@ const today = () => todayISO();
 function toast(msg) { const e = $('form-error'); e.textContent = msg; e.hidden = false; }
 
 // ---------- views ----------
-const views = ['meds', 'add', 'card', 'about'];
+const views = ['meds', 'trips', 'add', 'card', 'about'];
 function show(view) {
   for (const v of views) $('view-' + v).hidden = v !== view;
   for (const b of $('tabs').querySelectorAll('button')) {
@@ -21,6 +22,7 @@ function show(view) {
   }
   if (view === 'meds') renderMeds();
   if (view === 'card') renderCard();
+  if (view === 'trips') renderTrips();
   window.scrollTo(0, 0);
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) show(b.dataset.view); });
@@ -99,6 +101,107 @@ $('lead').addEventListener('input', () => {
   const v = Number($('lead').value);
   if (!Number.isInteger(v) || v < 1 || v > 60) return;
   data.settings.lead = v; persist(); renderMeds();
+});
+
+// ---------- one trip ----------
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+let tripPlan = null;
+function renderTrips() {
+  $('trip-buffer').value = data.trips.buffer;
+  $('trip-closed').value = data.trips.closedDates.join('\n');
+  for (const el of $('trip-form').querySelectorAll('[name="closed-weekday"]')) el.checked = data.trips.closedWeekdays.includes(Number(el.value));
+  $('trip-example').disabled = data.meds.length > 0;
+  $('trip-medicines').innerHTML = data.meds.map((m, i) => `<fieldset data-trip-index="${i}">
+    <legend>${esc(m.name)}${m.strength ? ' ' + esc(m.strength) : ''}</legend>
+    <p class="muted small">${esc(m.onHand)} units on hand · ${esc(m.perDay)} per day. Counted ${esc(m.countedOn || 'date not recorded')}. Confirm this count before using the plan.</p>
+    <div class="grid2">
+      <div class="field"><label for="trip-units-${i}">Units per refill</label>
+        <input id="trip-units-${i}" data-trip-field="refillUnits" type="number" min="0" step="any" inputmode="decimal" value="${esc(m.refillUnits ?? '')}"></div>
+      <div class="field"><label for="trip-earliest-${i}">Earliest pharmacy date (optional)</label>
+        <input id="trip-earliest-${i}" data-trip-field="earliest" type="date" value="${esc(m.earliest || '')}" aria-describedby="trip-earliest-hint-${i}">
+        <p id="trip-earliest-hint-${i}" class="muted small">Applies to the next refill only.</p></div>
+      <div class="field"><label for="trip-gap-${i}">Minimum days between refills (optional)</label>
+        <input id="trip-gap-${i}" data-trip-field="refillEvery" type="number" min="1" step="1" inputmode="numeric" value="${esc(m.refillEvery ?? '')}" aria-describedby="trip-gap-hint-${i}">
+        <p id="trip-gap-hint-${i}" class="muted small">If blank: whole days of refill supply minus reserve, at least 1${m.refillUnits > 0 && m.perDay > 0 ? ' (currently ' + defaultRefillEvery(m, data.trips.buffer) + ' days)' : ''}. Check the pharmacy's interval.</p></div>
+    </div>
+  </fieldset>`).join('');
+  drawTrips();
+}
+function drawTrips() {
+  $('trip-error').hidden = true;
+  $('trip-copy-status').textContent = '';
+  try {
+    const t = today();
+    const grouped = planGrouped(t, data.meds, data.trips);
+    const separate = planSeparate(t, data.meds, data.trips);
+    tripPlan = { ...grouped, today: t };
+    $('trip-summary').textContent = `${grouped.count} ${grouped.count === 1 ? 'trip' : 'trips'} instead of ${separate.count} over 90 days`;
+    $('trip-list').innerHTML = grouped.trips.length ? grouped.trips.map(trip => `<li><strong>${esc(trip.date)} · ${WEEKDAYS[weekday(trip.date)]}</strong><br>${trip.meds.map(m => `${esc(m.name)}${m.strength ? ' ' + esc(m.strength) : ''} (${esc(m.refillUnits)} units)`).join('; ')}</li>`).join('') : '<li>No pickups in the safe plan for this period.</li>';
+    $('trip-problems').innerHTML = grouped.problems.length ? grouped.problems.map(p => `<li><strong>${esc(p.name)}:</strong> ${esc(p.reason)}</li>`).join('') : '<li>No problems found with these inputs.</li>';
+    $('trip-message').textContent = pharmacyMessage(grouped.trips[0]) || 'No next trip to request.';
+    $('trip-copy').disabled = $('trip-ics').disabled = !grouped.trips.length;
+    $('trip-results').hidden = !data.meds.length;
+  } catch (err) {
+    tripPlan = null;
+    $('trip-results').hidden = true;
+    $('trip-error').textContent = err.message;
+    $('trip-error').hidden = false;
+  }
+}
+$('trip-form').addEventListener('input', () => {
+  // Do not offer downloads or a message calculated from old, unsaved inputs.
+  tripPlan = null; $('trip-results').hidden = true;
+});
+$('trip-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const closedDates = $('trip-closed').value.split(/[\s,]+/).filter(Boolean);
+  if (closedDates.some(d => !validDate(d))) {
+    $('trip-error').textContent = 'Use real closed dates in YYYY-MM-DD format.';
+    $('trip-error').hidden = false; $('trip-closed').focus(); return;
+  }
+  data.trips = { buffer: Number($('trip-buffer').value), closedWeekdays: [...$('trip-form').querySelectorAll('[name="closed-weekday"]:checked')].map(el => Number(el.value)), closedDates };
+  for (const fieldset of $('trip-medicines').querySelectorAll('[data-trip-index]')) {
+    const med = data.meds[Number(fieldset.dataset.tripIndex)];
+    for (const el of fieldset.querySelectorAll('[data-trip-field]')) {
+      const key = el.dataset.tripField;
+      if (!el.value) delete med[key];
+      else med[key] = key === 'earliest' ? el.value : Number(el.value);
+    }
+  }
+  if (!store.save(data)) {
+    drawTrips(); $('trip-error').textContent = 'The plan is shown, but browser storage is blocked. These inputs could not be saved.'; $('trip-error').hidden = false;
+  } else { drawTrips(); $('trip-results').scrollIntoView({ block: 'start' }); }
+});
+$('trip-example').addEventListener('click', () => {
+  if (data.meds.length) return;
+  const t = today();
+  data.meds = [12, 17, 21, 26].map((days, i) => {
+    const perDay = [0.5, 1, 1.5, 2][i];
+    return { id: 'example-' + i, name: 'Fictional medicine ' + ['A', 'B', 'C', 'D'][i], strength: '', onHand: days * perDay,
+      perDay, dose: perDay, times: 1, refillUnits: 30 * perDay, lastTaken: null, countedOn: t, added: t, via: 'example' };
+  });
+  const saved = store.save(data);
+  renderTrips();
+  if (!saved) { $('trip-error').textContent = 'The example is shown, but browser storage is blocked. It could not be saved.'; $('trip-error').hidden = false; }
+});
+$('trip-copy').addEventListener('click', async () => {
+  if (!tripPlan?.trips.length) return;
+  try {
+    await navigator.clipboard.writeText(pharmacyMessage(tripPlan.trips[0]));
+    $('trip-copy-status').textContent = 'Message copied.';
+  } catch {
+    const selection = window.getSelection(), range = document.createRange();
+    range.selectNodeContents($('trip-message')); selection.removeAllRanges(); selection.addRange(range);
+    $('trip-copy-status').textContent = 'Automatic copy is unavailable. The message is selected; use your device’s Copy command.';
+  }
+});
+$('trip-ics').addEventListener('click', () => {
+  if (!tripPlan?.trips.length) return;
+  const blob = new Blob([tripsICS(tripPlan.trips, tripPlan.today)], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `daysleft-one-trip-${tripPlan.today}.ics`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
 // ---------- scan ----------
@@ -288,6 +391,7 @@ $('wipe-btn').addEventListener('click', () => { $('wipe-row').hidden = true; $('
 $('wipe-no').addEventListener('click', () => { $('wipe-confirm').hidden = true; $('wipe-row').hidden = false; });
 $('wipe-yes').addEventListener('click', () => {
   data = store.wipe(); scan = null;
+  renderTrips();
   $('wipe-confirm').hidden = true; $('wipe-row').hidden = false; $('wipe-done').hidden = false;
   $('review').hidden = true; $('ocr-status').hidden = true;
 });

@@ -19,6 +19,7 @@
   <p class="safety" role="note"><strong>Not medical advice.</strong> No interaction checks. OCR can be wrong: always check the label. Everything stays on this device.</p>
   <nav aria-label="Sections" class="tabs" id="tabs">
     <button data-view="meds" aria-current="page">Medicines</button>
+    <button data-view="trips">One trip</button>
     <button data-view="add">Scan or add</button>
     <button data-view="card">Emergency card</button>
     <button data-view="about">Safety and privacy</button>
@@ -41,6 +42,55 @@
   </div>
   <ol id="medlist" class="medlist" aria-label="Medicines, first to run out on top"></ol>
   <p id="empty-note" class="empty">No medicines yet. <button class="link" data-goto="add">Scan a label or add one by hand.</button></p>
+</section>
+
+<!-- ============ ONE TRIP ============ -->
+<section id="view-trips" hidden aria-labelledby="h-trips">
+  <h2 id="h-trips">One trip</h2>
+  <p class="muted">Plan pharmacy pickups for the next 90 days. Dates are arithmetic, not medical advice. The pharmacy or prescriber decides what can be refilled and when.</p>
+  <p class="muted small">Check your counts first. Each pickup adds to the units left and is assumed to happen before that day's dose. The reserve is kept after each day's dose. Only today's logged dose is skipped.</p>
+  <button class="btn" id="trip-example" type="button">Try with example</button>
+  <p id="trip-example-note" class="muted small">Loads four fictional medicines only when your medicine list is empty.</p>
+  <div id="trip-results" hidden>
+    <p id="trip-summary" class="trip-big" role="status"></p>
+    <p class="muted small">Counts include only medicines that can keep the reserve for all 90 days. Problems below are excluded from both counts. Proposed pickups are not bookings.</p>
+    <ol id="trip-list" class="plain" aria-label="Planned pharmacy trips"></ol>
+    <h3>Problems to resolve</h3>
+    <ul id="trip-problems" class="plain"></ul>
+    <div class="sheet">
+      <h3>Message for the next trip</h3>
+      <pre id="trip-message"></pre>
+      <button class="btn" id="trip-copy" type="button">Copy message</button>
+      <p id="trip-copy-status" role="status" class="muted small"></p>
+    </div>
+    <button class="btn" id="trip-ics" type="button">Download .ics calendar</button>
+  </div>
+  <form id="trip-form" class="panel">
+    <div class="field">
+      <label for="trip-buffer">Days kept in reserve</label>
+      <input id="trip-buffer" type="number" min="0" max="365" step="1" required inputmode="numeric" value="3">
+    </div>
+    <fieldset class="trip-weekdays">
+      <legend>Pharmacy closed on</legend>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="closed-weekday" value="0">Sun</label>
+        <label class="check"><input type="checkbox" name="closed-weekday" value="1">Mon</label>
+        <label class="check"><input type="checkbox" name="closed-weekday" value="2">Tue</label>
+        <label class="check"><input type="checkbox" name="closed-weekday" value="3">Wed</label>
+        <label class="check"><input type="checkbox" name="closed-weekday" value="4">Thu</label>
+        <label class="check"><input type="checkbox" name="closed-weekday" value="5">Fri</label>
+        <label class="check"><input type="checkbox" name="closed-weekday" value="6">Sat</label>
+      </div>
+    </fieldset>
+    <div class="field">
+      <label for="trip-closed">Other closed dates</label>
+      <textarea id="trip-closed" rows="3" aria-describedby="trip-closed-hint" placeholder="2027-01-01"></textarea>
+      <p id="trip-closed-hint" class="muted small">Use YYYY-MM-DD, separated by spaces, commas or new lines.</p>
+    </div>
+    <div id="trip-medicines"></div>
+    <p id="trip-error" class="error" role="alert" hidden></p>
+    <button class="btn primary" type="submit">Save and plan trips</button>
+  </form>
 </section>
 
 <!-- ============ ADD ============ -->

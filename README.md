@@ -13,7 +13,8 @@ After the 2024 Noto Peninsula earthquake, medical teams at two shelters with abo
 2. **You confirm every field.** Each field shows a confidence badge and the cropped piece of the photo plus the exact text it was read from. Low or missing fields are outlined. Nothing is saved until you tick "I checked these values against the label". Manual entry (no photo) works too.
 3. **Days left.** Units on hand / units per day = days left. The list is sorted with the first medicine to run out on top, under a headline such as "7 days until your first medicine runs out". The refill warning threshold is adjustable. "I took today's dose" and "Fix count" keep the numbers true.
 4. **Emergency card.** One screen with medicines, strengths, schedule, days left as of today, allergies and an emergency contact you type. Print stylesheet, `.txt` download, and a QR code that contains the same compact plain text (no link, no server).
-5. **Safety and privacy.** It gives no medical advice and checks no interactions. OCR can be wrong. All data stays in `localStorage`; there are no accounts, no analytics and no network calls after the page loads. A "Delete all data" button wipes it.
+5. **One trip.** Plans pharmacy pickups for the next 90 days so that medicines are collected together: the fewest pickup days that keep a reserve you choose, around the days your pharmacy is closed. It shows the dates, a message to send to the pharmacy and an `.ics` download. The dates are arithmetic, not bookings: the pharmacy or prescriber decides what can be refilled and when. Not yet tested on a real phone.
+6. **Safety and privacy.** It gives no medical advice and checks no interactions. OCR can be wrong. All data stays in `localStorage`; there are no accounts, no analytics and no network calls after the page loads. A "Delete all data" button wipes it.
 
 ## How the AI is used
 
@@ -47,7 +48,7 @@ node tools/serve.mjs 8791        # then open http://localhost:8791/
 ## Test
 
 ```
-node --test                      # 48 tests: 39 parser tests (21 phrasings, 12 must-refuse, 6 behaviour checks), 9 days-left and emergency-card tests
+node --test                      # 328 tests: 39 parser tests (21 phrasings, 12 must-refuse, 6 behaviour checks), 9 days-left and emergency-card tests, 280 One trip tests (240 compared with a brute-force search)
 npm install && npm run eval      # OCR + parser accuracy on eval/images (needs the tesseract.js dev dependency)
 NODE_PATH=<dir with playwright> BASE=http://localhost:8791/ node e2e/e2e.cjs   # browser end-to-end
 ```
